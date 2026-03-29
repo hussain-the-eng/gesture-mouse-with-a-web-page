@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GestureMouse 2.0</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#050810; --panel:#0a0f1e; --border:#1a2a4a;
+    --accent:#00e5ff; --accent2:#ff4d6d; --accent3:#7fff6b;
+    --text:#c8d8f0; --dim:#4a6080;
+    --glow:0 0 12px #00e5ff66; --glow2:0 0 12px #ff4d6d66;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Share Tech Mono',monospace;min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;
+    background-image:linear-gradient(rgba(0,229,255,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.04) 1px,transparent 1px);
+    background-size:40px 40px;pointer-events:none;z-index:0;}
+  .wrapper{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:24px 20px;}
+
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;padding-bottom:16px;border-bottom:1px solid var(--border);}
+  .logo{font-family:'Orbitron',sans-serif;font-size:1.6rem;font-weight:900;letter-spacing:.08em;color:var(--accent);text-shadow:var(--glow);}
+  .logo span{color:var(--accent2);}
+  .version-badge{background:var(--border);border:1px solid var(--accent);color:var(--accent);font-size:.65rem;padding:3px 8px;border-radius:3px;margin-left:10px;vertical-align:middle;letter-spacing:.1em;}
+  .status-bar{display:flex;align-items:center;gap:14px;font-size:.72rem;color:var(--dim);}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);transition:all .3s;}
+  .dot.active{background:var(--accent3);box-shadow:0 0 8px var(--accent3);animation:pulse 2s infinite;}
+  .dot.error{background:var(--accent2);box-shadow:var(--glow2);}
+  @keyframes pulse{0%,100%{box-shadow:0 0 4px var(--accent3)}50%{box-shadow:0 0 14px var(--accent3)}}
+
+  .grid{display:grid;grid-template-columns:1fr 380px;gap:16px;}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:18px;position:relative;overflow:hidden;}
+  .panel::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.5;}
+  .panel-title{font-family:'Orbitron',sans-serif;font-size:.65rem;letter-spacing:.18em;color:var(--dim);text-transform:uppercase;margin-bottom:12px;}
+
+  /* video area */
+  .video-wrap{position:relative;aspect-ratio:4/3;background:#000;border-radius:4px;overflow:hidden;}
+  #webcam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);}
+  #overlay{position:absolute;inset:0;width:100%;height:100%;}
+  .feed-overlay{position:absolute;inset:0;pointer-events:none;border:2px solid transparent;border-radius:4px;transition:border-color .3s;}
+  .feed-overlay.active{border-color:var(--accent);box-shadow:inset 0 0 20px #00e5ff1a;}
+  .feed-hud{position:absolute;bottom:10px;left:10px;display:flex;gap:8px;z-index:2;}
+  .hud-chip{background:#000000aa;border:1px solid var(--border);border-radius:3px;padding:3px 8px;font-size:.65rem;letter-spacing:.05em;}
+  .hud-chip .val{color:var(--accent);}
+  .cam-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000d;color:var(--dim);font-size:.8rem;text-align:center;padding:20px;z-index:3;}
+  .cam-msg-icon{font-size:2.5rem;opacity:.5;}
+
+  /* loading bar */
+  #load-bar-wrap{height:3px;background:#0d1525;border-radius:2px;margin-bottom:10px;overflow:hidden;}
+  #load-bar{height:100%;width:0%;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .3s;border-radius:2px;}
+
+  .fps-bar-wrap{background:#0d1525;border:1px solid var(--border);border-radius:3px;height:6px;margin-top:8px;overflow:hidden;}
+  .fps-bar{height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent),var(--accent3));transition:width .5s ease;border-radius:3px;}
+
+  .btn{width:100%;padding:11px 16px;border:1px solid var(--border);border-radius:4px;background:transparent;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:.8rem;letter-spacing:.06em;cursor:pointer;transition:all .2s;text-align:left;display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+  .btn:hover{border-color:var(--accent);color:var(--accent);background:#00e5ff0a;}
+  .btn.primary{border-color:var(--accent);color:var(--accent);background:#00e5ff10;}
+  .btn.primary:hover{background:#00e5ff20;box-shadow:var(--glow);}
+  .btn.danger{border-color:var(--accent2);color:var(--accent2);}
+  .btn.danger:hover{background:#ff4d6d12;box-shadow:var(--glow2);}
+  .btn-icon{font-size:1rem;width:20px;text-align:center;}
+  .divider{border:none;border-top:1px solid var(--border);margin:12px 0;}
+
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+  .stat{background:#0d1525;border:1px solid var(--border);border-radius:4px;padding:10px 12px;}
+  .stat-label{font-size:.6rem;color:var(--dim);letter-spacing:.1em;margin-bottom:4px;}
+  .stat-value{font-family:'Orbitron',sans-serif;font-size:1.1rem;color:var(--accent);}
+  .stat-value.good{color:var(--accent3);}.stat-value.warn{color:#ffb347;}.stat-value.bad{color:var(--accent2);}
+
+  .gesture-display{background:#0d1525;border:1px solid var(--border);border-radius:4px;padding:14px;text-align:center;margin-bottom:12px;}
+  .gesture-icon{font-size:2.2rem;margin-bottom:4px;display:block;min-height:2.5rem;}
+  .gesture-name{font-family:'Orbitron',sans-serif;font-size:.7rem;letter-spacing:.15em;color:var(--accent);text-transform:uppercase;}
+
+  .mode-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;}
+  .mode-btn{padding:10px 6px;border:1px solid var(--border);border-radius:4px;background:transparent;color:var(--dim);font-family:'Share Tech Mono',monospace;font-size:.68rem;cursor:pointer;text-align:center;transition:all .2s;letter-spacing:.04em;}
+  .mode-btn:hover{border-color:var(--accent);color:var(--text);}
+  .mode-btn.active{border-color:var(--accent3);color:var(--accent3);background:#7fff6b0d;box-shadow:0 0 8px #7fff6b22;}
+  .mode-icon{font-size:1.3rem;display:block;margin-bottom:4px;}
+
+  .cheatsheet{font-size:.68rem;line-height:2;color:var(--dim);}
+  .cheatsheet .row{display:flex;justify-content:space-between;border-bottom:1px solid #0e1a2e;padding:2px 0;}
+  .cheatsheet .row:last-child{border-bottom:none;}
+  .cheatsheet .gesture-key{color:var(--text);}
+
+  .bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;}
+  .qlink{padding:7px 14px;border:1px solid var(--border);border-radius:3px;background:transparent;color:var(--dim);font-family:'Share Tech Mono',monospace;font-size:.7rem;cursor:pointer;text-decoration:none;transition:all .2s;letter-spacing:.05em;}
+  .qlink:hover{border-color:var(--accent2);color:var(--accent2);}
+
+  /* tracking status badge */
+  #track-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;font-size:.65rem;border:1px solid var(--border);margin-bottom:10px;background:#0d1525;}
+  #track-badge.loading{border-color:#ffb347;color:#ffb347;}
+  #track-badge.ready{border-color:var(--accent3);color:var(--accent3);}
+  #track-badge.error{border-color:var(--accent2);color:var(--accent2);}
+  #track-badge.off{border-color:var(--dim);color:var(--dim);}
+
+  #notif{position:fixed;top:20px;right:20px;z-index:999;display:flex;flex-direction:column;gap:8px;pointer-events:none;}
+  .notif-item{background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:4px;padding:10px 14px;font-size:.75rem;min-width:220px;animation:slideIn .2s ease,fadeOut .4s ease 2.6s forwards;}
+  .notif-item.error{border-left-color:var(--accent2);}
+  .notif-item.success{border-left-color:var(--accent3);}
+  @keyframes slideIn{from{transform:translateX(30px);opacity:0}to{transform:translateX(0);opacity:1}}
+  @keyframes fadeOut{to{opacity:0;transform:translateX(10px)}}
+
+  @media(max-width:800px){.grid{grid-template-columns:1fr}.bottom-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="notif"></div>
+
+<!-- Hidden video element fed by getUserMedia -->
+<video id="webcam" autoplay muted playsinline style="display:none"></video>
+
+<div class="wrapper">
+  <header>
+    <div>
+      <span class="logo">GESTURE<span>MOUSE</span></span>
+      <span class="version-badge">v2.0</span>
+    </div>
+    <div class="status-bar">
+      <div class="dot" id="conn-dot"></div>
+      <span id="conn-label">BACKEND OFFLINE</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT column -->
+    <div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-title">◈ Live Feed + Hand Tracking</div>
+
+        <!-- MediaPipe loading progress -->
+        <div id="load-bar-wrap"><div id="load-bar"></div></div>
+        <div id="track-badge" class="off">● MEDIAPIPE: LOADING…</div>
+
+        <div class="video-wrap">
+          <!-- canvas shows webcam + skeleton drawn on top -->
+          <canvas id="overlay"></canvas>
+          <div class="feed-overlay" id="feed-overlay"></div>
+          <div class="feed-hud">
+            <div class="hud-chip">FPS <span class="val" id="hud-fps">--</span></div>
+            <div class="hud-chip">MODE <span class="val" id="hud-mode">CURSOR</span></div>
+            <div class="hud-chip">✋ <span class="val" id="hud-hand">--</span></div>
+          </div>
+          <!-- shown until camera/MP is ready -->
+          <div class="cam-msg" id="cam-msg">
+            <span class="cam-msg-icon">⏳</span>
+            <span id="cam-msg-text">Loading MediaPipe…</span>
+          </div>
+        </div>
+
+        <div class="fps-bar-wrap" style="margin-top:8px">
+          <div class="fps-bar" id="fps-bar" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="bottom-row">
+        <div class="panel">
+          <div class="panel-title">◈ Gesture Reference</div>
+          <div class="cheatsheet">
+            <div class="row"><span class="gesture-key">✋ Open Palm</span><span>Move cursor</span></div>
+            <div class="row"><span class="gesture-key">👌 Pinch index+thumb</span><span>Left click</span></div>
+            <div class="row"><span class="gesture-key">🤏 Pinch 2 fingers</span><span>Right click</span></div>
+            <div class="row"><span class="gesture-key">✌️ Index + Middle</span><span>Scroll</span></div>
+            <div class="row"><span class="gesture-key">✊ Fist</span><span>Drag mode</span></div>
+            <div class="row"><span class="gesture-key">☝️ Index only</span><span>Draw stroke</span></div>
+            <div class="row"><span class="gesture-key">✌️ Two fingers</span><span>Pen up</span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">◈ Quick Launch</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <a class="qlink" href="http://localhost:5000/effects" target="_blank">🔥 Visual Effects</a>
+            <a class="qlink" href="http://localhost:5000/effects?mode=magic" target="_blank">🔮 Magic Mode</a>
+          </div>
+          <div class="panel-title" style="margin-top:10px">◈ Draw Tools</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="qlink" onclick="apiCall('/api/draw/undo')">↩ Undo</button>
+            <button class="qlink" onclick="apiCall('/api/draw/clear')">🗑 Clear</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT column -->
+    <div>
+      <div class="panel">
+        <div class="panel-title">◈ Tracking Control</div>
+        <button class="btn primary" id="start-btn" onclick="startTracking()">
+          <span class="btn-icon">▶</span> START TRACKING
+        </button>
+        <button class="btn danger" id="stop-btn" onclick="stopTracking()" style="display:none">
+          <span class="btn-icon">■</span> STOP TRACKING
+        </button>
+
+        <hr class="divider">
+        <div class="panel-title">◈ Mode</div>
+        <div class="mode-row">
+          <button class="mode-btn active" id="mode-cursor" onclick="setMode('cursor')"><span class="mode-icon">🖱️</span>CURSOR</button>
+          <button class="mode-btn" id="mode-draw"   onclick="setMode('draw')"><span class="mode-icon">✏️</span>DRAW</button>
+          <button class="mode-btn" id="mode-effects" onclick="setMode('effects')"><span class="mode-icon">✨</span>EFFECTS</button>
+        </div>
+
+        <hr class="divider">
+        <div class="panel-title">◈ Live Stats</div>
+        <div class="stat-grid">
+          <div class="stat"><div class="stat-label">FRAME RATE</div><div class="stat-value" id="stat-fps">--</div></div>
+          <div class="stat"><div class="stat-label">HAND DETECTED</div><div class="stat-value" id="stat-hand">--</div></div>
+          <div class="stat"><div class="stat-label">CURSOR X</div><div class="stat-value" id="stat-cx">--</div></div>
+          <div class="stat"><div class="stat-label">CURSOR Y</div><div class="stat-value" id="stat-cy">--</div></div>
+        </div>
+
+        <hr class="divider">
+        <div class="panel-title">◈ Current Gesture</div>
+        <div class="gesture-display">
+          <span class="gesture-icon" id="gest-icon">🖐</span>
+          <div class="gesture-name" id="gest-name">WAITING…</div>
+        </div>
+
+        <hr class="divider">
+        <div class="panel-title" style="margin-bottom:4px">◈ System</div>
+        <div style="font-size:.68rem;color:var(--dim);line-height:1.8" id="sys-info">
+          Connecting to backend…
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════════════════
+const API = "";   // served from Flask — same origin
+
+const GESTURE_MAP = {
+  open_palm:  {icon:"✋", label:"MOVING CURSOR"},
+  left_click: {icon:"👌", label:"LEFT CLICK"},
+  right_click:{icon:"🤏", label:"RIGHT CLICK"},
+  scroll:     {icon:"✌️", label:"SCROLLING"},
+  fist:       {icon:"✊", label:"DRAG MODE"},
+  point:      {icon:"☝️", label:"POINTING"},
+  idle:       {icon:"🤚", label:"IDLE"},
+  none:       {icon:"🖐", label:"NO HAND"},
+};
+
+// ═══════════════════════════════════════════════════════════
+//  CANVAS SETUP — webcam + skeleton drawn here
+// ═══════════════════════════════════════════════════════════
+const video   = document.getElementById("webcam");
+const canvas  = document.getElementById("overlay");
+const ctx     = canvas.getContext("2d");
+
+// Size canvas to fill its container
+function resizeCanvas() {
+  const wrap = canvas.parentElement;
+  canvas.width  = wrap.clientWidth  || 640;
+  canvas.height = wrap.clientHeight || 480;
+}
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
+
+// ═══════════════════════════════════════════════════════════
+//  MEDIAPIPE HANDS — loads from CDN, runs in browser
+// ═══════════════════════════════════════════════════════════
+let mpHands   = null;
+let mpCamera  = null;
+let mpReady   = false;
+let tracking  = false;
+let lastLM    = null;
+
+// FPS counter
+let fpsFrames = 0, fpsLast = performance.now(), currentFPS = 0;
+
+function setLoadProgress(pct, label) {
+  document.getElementById("load-bar").style.width = pct + "%";
+  document.getElementById("cam-msg-text").textContent = label;
+}
+
+function setBadge(cls, text) {
+  const b = document.getElementById("track-badge");
+  b.className = cls;
+  b.textContent = "● " + text;
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    if (document.querySelector(`script[src="${src}"]`)) { res(); return; }
+    const s = document.createElement("script");
+    s.src = src; s.crossOrigin = "anonymous";
+    s.onload = res;
+    s.onerror = () => rej(new Error("Failed to load: " + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function initMediaPipe() {
+  try {
+    setLoadProgress(10, "Loading MediaPipe scripts…");
+    setBadge("loading", "MEDIAPIPE: DOWNLOADING");
+
+    await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js");
+    setLoadProgress(35, "Camera utils loaded…");
+    await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js");
+    setLoadProgress(55, "Drawing utils loaded…");
+    await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js");
+    setLoadProgress(75, "Hand model loaded…");
+
+    // Initialise Hands model
+    mpHands = new Hands({
+      locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    });
+    mpHands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,            // fastest
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.55,
+    });
+    mpHands.onResults(onHandResults);
+
+    setLoadProgress(88, "Requesting camera…");
+    setBadge("loading", "MEDIAPIPE: OPENING CAMERA");
+
+    // Ask for camera
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width:{ideal:640}, height:{ideal:480}, facingMode:"user" },
+      audio: false
+    });
+    video.srcObject = stream;
+    await new Promise((res, rej) => {
+      video.onloadedmetadata = () => video.play().then(res).catch(rej);
+      setTimeout(() => rej(new Error("Camera timeout")), 8000);
+    });
+
+    setLoadProgress(95, "Starting detection loop…");
+
+    // Use MediaPipe Camera utility to drive the detection loop
+    mpCamera = new Camera(video, {
+      onFrame: async () => {
+        if (!tracking) return;
+        await mpHands.send({ image: video });
+      },
+      width: 640, height: 480,
+    });
+    await mpCamera.start();
+
+    setLoadProgress(100, "Ready");
+    mpReady = true;
+    setBadge("ready", "MEDIAPIPE: READY — Press START");
+
+    // Hide loading overlay
+    document.getElementById("cam-msg").style.display   = "none";
+    document.getElementById("feed-overlay").classList.add("active");
+    notify("✅ Hand tracking engine ready", "success");
+
+    // Start render loop
+    renderLoop();
+
+  } catch(err) {
+    console.error("MediaPipe init error:", err);
+    setBadge("error", "ERROR: " + err.message);
+    document.getElementById("cam-msg-text").textContent = "❌ " + err.message;
+
+    // Friendly messages
+    if (err.name === "NotAllowedError")
+      document.getElementById("cam-msg-text").textContent = "❌ Camera permission denied — click the 🔒 lock in the address bar and allow camera";
+    if (err.name === "NotReadableError")
+      document.getElementById("cam-msg-text").textContent = "❌ Camera busy — close Teams / Zoom / OBS then refresh";
+
+    notify("❌ " + err.message, "error");
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MEDIAPIPE RESULTS — called every frame with hand data
+// ═══════════════════════════════════════════════════════════
+const CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[0,17],[17,18],[18,19],[19,20]
+];
+
+let landmarkSendThrottle = 0;
+
+function onHandResults(results) {
+  if (!tracking) return;
+
+  // FPS
+  fpsFrames++;
+  const now = performance.now();
+  if (now - fpsLast >= 1000) {
+    currentFPS = fpsFrames;
+    fpsFrames  = 0;
+    fpsLast    = now;
+    updateFPSDisplay(currentFPS);
+  }
+
+  // Draw webcam frame (mirrored)
+  const W = canvas.width, H = canvas.height;
+  ctx.save();
+  ctx.translate(W, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, W, H);
+  ctx.restore();
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    const lm = results.multiHandLandmarks[0];
+    lastLM = lm;
+
+    // Draw skeleton
+    drawSkeleton(lm, W, H);
+
+    // Update UI
+    document.getElementById("hud-hand").textContent = "YES";
+    document.getElementById("stat-hand").textContent = "YES";
+    document.getElementById("stat-hand").className   = "stat-value good";
+
+    // Push landmarks to Python every ~50ms (20/s is enough for cursor)
+    if (now - landmarkSendThrottle > 50) {
+      landmarkSendThrottle = now;
+      pushLandmarks(lm);
+    }
+
+  } else {
+    lastLM = null;
+    document.getElementById("hud-hand").textContent  = "NO";
+    document.getElementById("stat-hand").textContent = "NO";
+    document.getElementById("stat-hand").className   = "stat-value bad";
+
+    // Tell Python no hand
+    if (now - landmarkSendThrottle > 200) {
+      landmarkSendThrottle = now;
+      fetch(API + "/api/landmarks", {method:"POST", headers:{"Content-Type":"application/json"}, body:'{"landmarks":[]}'}).catch(()=>{});
+    }
+  }
+}
+
+function drawSkeleton(lm, W, H) {
+  // Mirror X because we flipped the canvas
+  const x = lm => (1 - lm.x) * W;
+  const y = lm => lm.y * H;
+
+  // Connections
+  ctx.lineWidth   = 2;
+  ctx.strokeStyle = "rgba(0,229,255,0.7)";
+  ctx.shadowBlur  = 8;
+  ctx.shadowColor = "#00e5ff";
+  ctx.beginPath();
+  for (const [a, b] of CONNECTIONS) {
+    ctx.moveTo(x(lm[a]), y(lm[a]));
+    ctx.lineTo(x(lm[b]), y(lm[b]));
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Joints
+  for (let i = 0; i < lm.length; i++) {
+    const isTip = [4,8,12,16,20].includes(i);
+    const isIdx = i === 8;
+    ctx.beginPath();
+    ctx.arc(x(lm[i]), y(lm[i]), isIdx ? 8 : isTip ? 5 : 3, 0, Math.PI*2);
+    ctx.fillStyle = isIdx ? "#00ffff" : isTip ? "#7fff6b" : "rgba(0,180,255,0.85)";
+    if (isIdx) { ctx.shadowBlur = 14; ctx.shadowColor = "#00ffff"; }
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Gesture label on canvas
+  const gesture = detectGesture(lm);
+  updateGestureUI(gesture);
+  ctx.font      = "bold 14px 'Share Tech Mono', monospace";
+  ctx.fillStyle = "#00e5ff";
+  ctx.shadowBlur  = 6; ctx.shadowColor = "#00e5ff";
+  ctx.fillText(gesture.toUpperCase(), 10, 24);
+  ctx.shadowBlur = 0;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GESTURE DETECTION (mirrors Python logic, runs in browser)
+// ═══════════════════════════════════════════════════════════
+function fingersUp(lm) {
+  const up = [];
+  // Thumb
+  up.push(lm[17].x > lm[5].x ? lm[4].x < lm[3].x : lm[4].x > lm[3].x);
+  // Index, Middle, Ring, Pinky
+  [[8,6],[12,10],[16,14],[20,18]].forEach(([tip,pip]) => {
+    up.push(lm[tip].y < lm[pip].y);
+  });
+  return up;
+}
+
+function pinchDist(lm) {
+  const dx = lm[4].x - lm[8].x, dy = lm[4].y - lm[8].y;
+  return Math.hypot(dx, dy);
+}
+
+function detectGesture(lm) {
+  const [thumb,index,middle,ring,pinky] = fingersUp(lm);
+  const pd = pinchDist(lm);
+  if (pd < 0.05 && index && !middle)  return "left_click";
+  if (pd < 0.05 && index && middle)   return "right_click";
+  if (!thumb && !index && !middle && !ring && !pinky) return "fist";
+  if (thumb && index && middle && ring && pinky)      return "open_palm";
+  if (index && !middle && !ring && !pinky)            return "point";
+  if (index && middle && !ring && !pinky)             return "scroll";
+  return "idle";
+}
+
+function updateGestureUI(gesture) {
+  const g = GESTURE_MAP[gesture] || {icon:"🤚", label:gesture.toUpperCase()};
+  document.getElementById("gest-icon").textContent = g.icon;
+  document.getElementById("gest-name").textContent = g.label;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PUSH LANDMARKS TO PYTHON
+// ═══════════════════════════════════════════════════════════
+function pushLandmarks(lm) {
+  const payload = JSON.stringify({
+    landmarks: lm.map(p => ({x: p.x, y: p.y, z: p.z}))
+  });
+  fetch(API + "/api/landmarks", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: payload
+  }).catch(() => {}); // silent fail — don't block the tracking loop
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER LOOP (fallback draw when no hand)
+// ═══════════════════════════════════════════════════════════
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  if (!tracking || !mpReady) return;
+  // Drawing is handled inside onHandResults
+  // This loop just keeps things alive
+}
+
+// ═══════════════════════════════════════════════════════════
+//  TRACKING START / STOP
+// ═══════════════════════════════════════════════════════════
+async function startTracking() {
+  if (!mpReady) {
+    notify("⏳ MediaPipe still loading — wait a moment", "error");
+    return;
+  }
+  const r = await apiCall("/api/start");
+  if (!r) {
+    notify("❌ Backend not reachable — run gesture_mouse.py first", "error");
+    return;
+  }
+  tracking = true;
+  document.getElementById("start-btn").style.display = "none";
+  document.getElementById("stop-btn").style.display  = "block";
+  document.getElementById("hud-mode").textContent    = "CURSOR";
+  setBadge("ready", "TRACKING ACTIVE");
+  notify("✅ Tracking started — move your hand!", "success");
+  startPolling();
+}
+
+async function stopTracking() {
+  tracking = false;
+  await apiCall("/api/stop");
+  document.getElementById("start-btn").style.display = "block";
+  document.getElementById("stop-btn").style.display  = "none";
+  setConnected(false);
+  stopPolling();
+  setBadge("off", "MEDIAPIPE: PAUSED");
+  notify("⏹ Tracking stopped");
+}
+
+async function setMode(mode) {
+  const r = await apiCall("/api/mode", "POST", {mode});
+  if (!r) return;
+  document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+  document.getElementById("mode-" + mode).classList.add("active");
+  document.getElementById("hud-mode").textContent = mode.toUpperCase();
+  notify("Mode → " + mode.toUpperCase());
+  if (mode === "effects") window.open("http://localhost:5000/effects", "_blank");
+}
+
+// ═══════════════════════════════════════════════════════════
+//  API + POLLING
+// ═══════════════════════════════════════════════════════════
+async function apiCall(path, method = "POST", body = null) {
+  try {
+    const opts = { method, headers:{"Content-Type":"application/json"} };
+    if (body) opts.body = JSON.stringify(body);
+    const r = await fetch(API + path, opts);
+    return await r.json();
+  } catch(e) { return null; }
+}
+
+function notify(msg, type = "info") {
+  const el = document.createElement("div");
+  el.className = `notif-item ${type}`;
+  el.textContent = msg;
+  document.getElementById("notif").appendChild(el);
+  setTimeout(() => el.remove(), 3100);
+}
+
+function setConnected(on) {
+  document.getElementById("conn-dot").className    = "dot" + (on ? " active" : "");
+  document.getElementById("conn-label").textContent = on ? "BACKEND ONLINE" : "BACKEND OFFLINE";
+}
+
+function updateFPSDisplay(fps) {
+  document.getElementById("hud-fps").textContent  = fps;
+  document.getElementById("stat-fps").textContent = fps + " fps";
+  document.getElementById("stat-fps").className   = "stat-value " + (fps>=25?"good":fps>=15?"warn":"bad");
+  document.getElementById("fps-bar").style.width  = Math.min(100,(fps/30)*100) + "%";
+}
+
+let pollInterval = null;
+async function pollStatus() {
+  const s = await apiCall("/api/status", "GET");
+  if (!s) { setConnected(false); return; }
+  setConnected(true);
+  document.getElementById("stat-cx").textContent  = s.cursor?.x ?? "--";
+  document.getElementById("stat-cy").textContent  = s.cursor?.y ?? "--";
+  document.getElementById("sys-info").innerHTML   =
+    `Screen: ${s.screen?.w}×${s.screen?.h}<br>Mode: ${s.mode||"--"}<br>API: localhost:5000<br>Tracking: ${s.running?"YES":"NO"}`;
+}
+function startPolling() { stopPolling(); pollStatus(); pollInterval = setInterval(pollStatus, 500); }
+function stopPolling()  { if(pollInterval){clearInterval(pollInterval);pollInterval=null;} }
+
+// ═══════════════════════════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════════════════════════
+// Check backend
+(async () => {
+  const s = await apiCall("/api/status", "GET");
+  if (s) {
+    setConnected(true);
+    document.getElementById("sys-info").innerHTML =
+      `Screen: ${s.screen?.w}×${s.screen?.h}<br>Mode: ${s.mode||"--"}<br>API: localhost:5000`;
+    startPolling();
+  }
+})();
+
+// Load MediaPipe (starts camera + detection automatically)
+initMediaPipe();
+</script>
+</body>
+</html>

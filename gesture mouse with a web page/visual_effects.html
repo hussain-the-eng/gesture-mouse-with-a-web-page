@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GestureMouse — Visual Effects</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Cinzel:wght@600&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Orbitron', sans-serif;
+    user-select: none;
+  }
+
+  #main-canvas {
+    position: fixed; inset: 0;
+    width: 100vw; height: 100vh;
+    display: block;
+  }
+
+  /* UI overlay */
+  #ui {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  #topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    background: linear-gradient(180deg, #000000cc, transparent);
+    pointer-events: all;
+  }
+
+  .logo {
+    font-family: 'Cinzel', serif;
+    font-size: 1.1rem;
+    letter-spacing: 0.12em;
+    color: #fff;
+    text-shadow: 0 0 20px #ff6600, 0 0 40px #ff3300;
+  }
+
+  #effect-tabs {
+    display: flex;
+    gap: 8px;
+  }
+
+  .tab {
+    padding: 7px 16px;
+    border: 1px solid #333;
+    border-radius: 20px;
+    background: #000000aa;
+    color: #888;
+    font-size: 0.7rem;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+    font-family: 'Orbitron', sans-serif;
+  }
+  .tab:hover, .tab.active { border-color: #ff6600; color: #ff9944; background: #ff660011; }
+  .tab.active { box-shadow: 0 0 12px #ff660044; }
+
+  #back-btn {
+    padding: 7px 14px;
+    border: 1px solid #333;
+    border-radius: 4px;
+    background: #000000aa;
+    color: #888;
+    font-size: 0.7rem;
+    cursor: pointer;
+    text-decoration: none;
+    letter-spacing: 0.06em;
+    font-family: 'Orbitron', sans-serif;
+    transition: all 0.2s;
+  }
+  #back-btn:hover { border-color: #fff; color: #fff; }
+
+  /* Status */
+  #status-bar {
+    position: fixed;
+    bottom: 16px; left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 16px;
+    background: #00000099;
+    border: 1px solid #222;
+    border-radius: 20px;
+    padding: 8px 20px;
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    color: #666;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .sb-item span { color: #ff9944; }
+
+  /* Video element (hidden, used as texture) */
+  #webcam { display: none; }
+
+  /* Loading overlay */
+  #loading {
+    position: fixed; inset: 0;
+    background: #000;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 14px;
+    z-index: 100;
+    font-family: 'Cinzel', serif;
+    transition: opacity 0.6s;
+  }
+  #loading .fire-title {
+    font-size: 2rem;
+    color: #ff6600;
+    text-shadow: 0 0 30px #ff3300, 0 0 60px #ff6600;
+    letter-spacing: 0.15em;
+    animation: flicker 0.15s infinite alternate;
+  }
+  @keyframes flicker {
+    from { text-shadow: 0 0 20px #ff3300, 0 0 40px #ff6600; }
+    to   { text-shadow: 0 0 40px #ff3300, 0 0 80px #ff9900; opacity: 0.9; }
+  }
+  #loading .sub { color: #666; font-family: 'Orbitron', sans-serif; font-size: 0.7rem; letter-spacing: 0.12em; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="fire-title">🔥 GESTURE MAGIC 🔥</div>
+  <div class="sub">INITIALIZING HAND TRACKING ENGINE…</div>
+</div>
+
+<canvas id="main-canvas"></canvas>
+<video id="webcam" autoplay muted playsinline></video>
+
+<div id="ui">
+  <div id="topbar">
+    <div class="logo">✦ GESTURE MAGIC ✦</div>
+    <div id="effect-tabs">
+      <button class="tab active" data-effect="fireball" onclick="switchEffect('fireball')">🔥 FIREBALL</button>
+      <button class="tab" data-effect="magic"    onclick="switchEffect('magic')">🔮 MAGIC HAND</button>
+      <button class="tab" data-effect="lightning" onclick="switchEffect('lightning')">⚡ LIGHTNING</button>
+      <button class="tab" data-effect="sakura"   onclick="switchEffect('sakura')">🌸 SAKURA</button>
+    </div>
+    <a id="back-btn" href="launcher.html">← LAUNCHER</a>
+  </div>
+</div>
+
+<div id="status-bar">
+  <div class="sb-item">FPS <span id="sb-fps">--</span></div>
+  <div class="sb-item">HAND <span id="sb-hand">--</span></div>
+  <div class="sb-item">EFFECT <span id="sb-effect">FIREBALL</span></div>
+  <div class="sb-item">SOURCE <span id="sb-source">WEBCAM</span></div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+//  Canvas & state
+// ─────────────────────────────────────────────────────────────────────────────
+const canvas = document.getElementById("main-canvas");
+const ctx    = canvas.getContext("2d");
+const video  = document.getElementById("webcam");
+
+let W = canvas.width  = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+window.addEventListener("resize", () => {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+let currentEffect = "fireball";
+let fps = 0, frameCount = 0, lastFPSTime = performance.now();
+
+// Hand position (from MediaPipe or backend API)
+const hand = {
+  visible: false,
+  // landmarks array [21 points] normalized 0-1
+  lm: [],
+  // index fingertip screen coords
+  ix: W/2, iy: H/2,
+  // palm center
+  px: W/2, py: H/2,
+  // velocity
+  vx: 0, vy: 0,
+  prevIx: W/2, prevIy: H/2,
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  MediaPipe Hands (browser-native — this is the "smooth web version")
+// ─────────────────────────────────────────────────────────────────────────────
+let mpReady = false;
+let handsModel = null;
+
+async function initMediaPipe() {
+  try {
+    // Dynamically load MediaPipe Hands from CDN
+    await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js");
+    await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js");
+    await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js");
+
+    handsModel = new Hands({
+      locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    });
+
+    handsModel.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.55,
+    });
+
+    handsModel.onResults(onHandResults);
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, facingMode: "user" }
+    });
+    video.srcObject = stream;
+    await new Promise(r => video.onloadedmetadata = r);
+    video.play();
+
+    // Camera utility drives the MediaPipe loop
+    const camera = new Camera(video, {
+      onFrame: async () => { await handsModel.send({image: video}); },
+      width: 640, height: 480,
+    });
+    camera.start();
+
+    mpReady = true;
+    document.getElementById("sb-source").textContent = "MEDIAPIPE";
+    fadeOutLoading();
+  } catch(e) {
+    console.warn("MediaPipe init failed, falling back to backend API:", e);
+    fallbackToAPI();
+  }
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    if (document.querySelector(`script[src="${src}"]`)) { res(); return; }
+    const s = document.createElement("script");
+    s.src = src; s.crossOrigin = "anonymous";
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
+
+function onHandResults(results) {
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    const lm = results.multiHandLandmarks[0];
+    hand.visible = true;
+    hand.lm = lm;
+
+    // Index fingertip (landmark 8) — flip X because video is mirrored
+    hand.prevIx = hand.ix;
+    hand.prevIy = hand.iy;
+    hand.ix = (1 - lm[8].x) * W;
+    hand.iy = lm[8].y * H;
+
+    // Palm center (landmark 9)
+    hand.px = (1 - lm[9].x) * W;
+    hand.py = lm[9].y * H;
+
+    hand.vx = hand.ix - hand.prevIx;
+    hand.vy = hand.iy - hand.prevIy;
+  } else {
+    hand.visible = false;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Fallback: poll backend API for landmarks
+// ─────────────────────────────────────────────────────────────────────────────
+function fallbackToAPI() {
+  document.getElementById("sb-source").textContent = "BACKEND API";
+  fadeOutLoading();
+  setInterval(async () => {
+    try {
+      const r = await fetch("http://localhost:5000/api/landmarks");
+      const d = await r.json();
+      if (d.landmarks && d.landmarks.length > 0) {
+        const lm = d.landmarks;
+        hand.visible = true;
+        hand.lm = lm;
+        hand.prevIx = hand.ix;
+        hand.prevIy = hand.iy;
+        hand.ix = (1 - lm[8].x) * W;
+        hand.iy = lm[8].y * H;
+        hand.px = (1 - lm[9].x) * W;
+        hand.py = lm[9].y * H;
+        hand.vx = hand.ix - hand.prevIx;
+        hand.vy = hand.iy - hand.prevIy;
+      } else {
+        hand.visible = false;
+      }
+    } catch(e) {
+      // Demo mode: animate with mouse
+    }
+  }, 33);
+
+  // Mouse fallback for demo
+  document.addEventListener("mousemove", e => {
+    hand.visible = true;
+    hand.prevIx = hand.ix; hand.prevIy = hand.iy;
+    hand.ix = e.clientX; hand.iy = e.clientY;
+    hand.px = e.clientX; hand.py = e.clientY;
+    hand.vx = e.movementX; hand.vy = e.movementY;
+  });
+}
+
+function fadeOutLoading() {
+  const el = document.getElementById("loading");
+  el.style.opacity = "0";
+  setTimeout(() => el.remove(), 700);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PARTICLE SYSTEMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Fireball particles ────────────────────────────────────────────────────────
+const fireParticles = [];
+
+class FireParticle {
+  constructor(x, y, vx, vy) {
+    this.x = x; this.y = y;
+    this.vx = vx + (Math.random()-0.5)*4;
+    this.vy = vy + (Math.random()-0.5)*4 - 2;
+    this.life = 1.0;
+    this.decay = 0.018 + Math.random()*0.025;
+    this.size = 8 + Math.random()*16;
+    this.type = Math.random() < 0.3 ? "ember" : "flame";
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy -= 0.12; // rise
+    this.vx *= 0.97;
+    this.life -= this.decay;
+    this.size *= 0.985;
+  }
+
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = this.life * 0.85;
+
+    if (this.type === "flame") {
+      // Flame gradient
+      const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size);
+      const heat = Math.min(1, this.life * 2);
+      if (heat > 0.7) {
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(0.2, "#fff5aa");
+        g.addColorStop(0.5, "#ff8800");
+        g.addColorStop(1, "transparent");
+      } else if (heat > 0.3) {
+        g.addColorStop(0, "#ffcc00");
+        g.addColorStop(0.4, "#ff4400");
+        g.addColorStop(1, "transparent");
+      } else {
+        g.addColorStop(0, "#ff2200");
+        g.addColorStop(0.5, "#880000");
+        g.addColorStop(1, "transparent");
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+      ctx.fill();
+    } else {
+      // Ember
+      ctx.fillStyle = `hsl(${20 + this.life*30}, 100%, ${50 + this.life*30}%)`;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size*0.3, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// ── Magic sparkle particles ────────────────────────────────────────────────────
+const magicParticles = [];
+
+class MagicParticle {
+  constructor(x, y) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 4;
+    this.x = x; this.y = y;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.life = 1.0;
+    this.decay = 0.015 + Math.random()*0.02;
+    this.size = 2 + Math.random()*5;
+    this.hue = Math.random()*60 + 260; // purple-cyan
+    this.spin = (Math.random()-0.5)*0.2;
+    this.angle = Math.random()*Math.PI*2;
+    this.isStar = Math.random() < 0.4;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy += 0.06;
+    this.vx *= 0.98;
+    this.life -= this.decay;
+    this.angle += this.spin;
+  }
+
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = this.life;
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    if (this.isStar) {
+      // 4-pointed star
+      const s = this.size * this.life;
+      ctx.fillStyle = `hsla(${this.hue},100%,80%,1)`;
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = `hsl(${this.hue},100%,70%)`;
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const b = a + Math.PI/4;
+        ctx.lineTo(Math.cos(a)*s*2, Math.sin(a)*s*2);
+        ctx.lineTo(Math.cos(b)*s*0.4, Math.sin(b)*s*0.4);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      const g = ctx.createRadialGradient(0,0,0, 0,0, this.size*1.5);
+      g.addColorStop(0, `hsla(${this.hue+30},100%,95%,1)`);
+      g.addColorStop(0.4, `hsla(${this.hue},100%,70%,0.8)`);
+      g.addColorStop(1, "transparent");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.size*1.5, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// ── Lightning effect ──────────────────────────────────────────────────────────
+const lightningBolts = [];
+
+class LightningBolt {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.life = 1.0;
+    this.decay = 0.08;
+    this.branches = this._generate(x, y, x+(Math.random()-0.5)*200, y+150+Math.random()*200, 5);
+  }
+
+  _generate(x1, y1, x2, y2, depth) {
+    if (depth <= 0) return [[x1,y1,x2,y2]];
+    const mx = (x1+x2)/2 + (Math.random()-0.5)*60*(depth/5);
+    const my = (y1+y2)/2 + (Math.random()-0.5)*60*(depth/5);
+    const segs = [
+      ...this._generate(x1,y1,mx,my,depth-1),
+      ...this._generate(mx,my,x2,y2,depth-1),
+    ];
+    if (Math.random()<0.3) {
+      segs.push(...this._generate(mx,my, mx+(Math.random()-0.5)*100, my+100+Math.random()*100, depth-2));
+    }
+    return segs;
+  }
+
+  update() { this.life -= this.decay; }
+
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = this.life * 0.9;
+    ctx.strokeStyle = `rgba(180,200,255,${this.life})`;
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = "#88aaff";
+    ctx.lineWidth = this.life * 2;
+    for (const [x1,y1,x2,y2] of this.branches) {
+      ctx.beginPath();
+      ctx.moveTo(x1,y1);
+      ctx.lineTo(x2,y2);
+      ctx.stroke();
+    }
+    // Core bright line
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = this.life * 0.5;
+    ctx.shadowBlur = 5;
+    for (const [x1,y1,x2,y2] of this.branches.slice(0,3)) {
+      ctx.beginPath();
+      ctx.moveTo(x1,y1);
+      ctx.lineTo(x2,y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// ── Sakura petals ─────────────────────────────────────────────────────────────
+const sakuraPetals = [];
+
+class SakuraPetal {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.vx = (Math.random()-0.5)*5;
+    this.vy = -3 - Math.random()*4;
+    this.life = 1.0;
+    this.decay = 0.008 + Math.random()*0.01;
+    this.rot = Math.random()*Math.PI*2;
+    this.rotSpeed = (Math.random()-0.5)*0.15;
+    this.size = 6 + Math.random()*10;
+    this.pink = Math.floor(200 + Math.random()*55);
+  }
+
+  update() {
+    this.x += this.vx + Math.sin(this.y*0.02)*0.8;
+    this.y += this.vy;
+    this.vy += 0.05;
+    this.vx *= 0.99;
+    this.rot += this.rotSpeed;
+    this.life -= this.decay;
+  }
+
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = this.life * 0.9;
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rot);
+
+    // Petal shape (two bezier lobes)
+    ctx.fillStyle = `rgba(255,${this.pink},${this.pink},1)`;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = `rgba(255,180,200,0.6)`;
+    ctx.beginPath();
+    const s = this.size;
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-s*0.6, -s*0.8, -s*1.2, -s*0.3, 0, -s);
+    ctx.bezierCurveTo(s*1.2, -s*0.3, s*0.6, -s*0.8, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Hand skeleton overlay
+// ─────────────────────────────────────────────────────────────────────────────
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[0,17],[17,18],[18,19],[19,20],
+];
+
+function drawHandSkeleton(lm) {
+  if (!lm || lm.length < 21) return;
+  ctx.save();
+
+  // Draw connections
+  HAND_CONNECTIONS.forEach(([a, b]) => {
+    const ax = (1-lm[a].x)*W, ay = lm[a].y*H;
+    const bx = (1-lm[b].x)*W, by = lm[b].y*H;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.strokeStyle = "rgba(100,200,255,0.4)";
+    ctx.lineWidth = 1.5;
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = "#00aaff";
+    ctx.stroke();
+  });
+
+  // Draw joints
+  lm.forEach((p, i) => {
+    const x = (1-p.x)*W, y = p.y*H;
+    ctx.beginPath();
+    ctx.arc(x, y, i===8 ? 6 : 3, 0, Math.PI*2);
+    ctx.fillStyle = i===8 ? "#00ffff" : "rgba(150,220,255,0.7)";
+    ctx.shadowBlur = i===8 ? 15 : 6;
+    ctx.shadowColor = "#00ccff";
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Spawn logic
+// ─────────────────────────────────────────────────────────────────────────────
+let frameIdx = 0;
+
+function spawnEffects() {
+  if (!hand.visible) return;
+
+  const speed = Math.hypot(hand.vx, hand.vy);
+
+  if (currentEffect === "fireball") {
+    const count = Math.floor(4 + speed*0.5);
+    for (let i = 0; i < count; i++) {
+      fireParticles.push(new FireParticle(hand.ix, hand.iy, hand.vx*0.4, hand.vy*0.4));
+    }
+    // Fireball core glow: push extra from palm
+    if (frameIdx % 2 === 0) {
+      for (let i = 0; i < 2; i++) {
+        fireParticles.push(new FireParticle(hand.px, hand.py, 0, 0));
+      }
+    }
+
+  } else if (currentEffect === "magic") {
+    const count = Math.floor(3 + speed*0.3);
+    for (let i = 0; i < count; i++) {
+      magicParticles.push(new MagicParticle(hand.ix, hand.iy));
+    }
+    // Draw runes at each finger tip
+    if (frameIdx % 3 === 0 && hand.lm.length) {
+      [4,8,12,16,20].forEach(idx => {
+        const p = hand.lm[idx];
+        if (p) magicParticles.push(new MagicParticle((1-p.x)*W, p.y*H));
+      });
+    }
+
+  } else if (currentEffect === "lightning") {
+    if (frameIdx % 4 === 0) {
+      lightningBolts.push(new LightningBolt(hand.ix, hand.iy));
+    }
+
+  } else if (currentEffect === "sakura") {
+    const count = Math.floor(2 + speed*0.3);
+    for (let i = 0; i < count; i++) {
+      sakuraPetals.push(new SakuraPetal(hand.ix, hand.iy));
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Draw background (webcam or dark)
+// ─────────────────────────────────────────────────────────────────────────────
+function drawBackground() {
+  if (video.readyState >= 2 && video.videoWidth > 0) {
+    ctx.save();
+    ctx.translate(W, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, W, H);
+    ctx.restore();
+    // Dark overlay to make particles pop
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    // Animated dark background
+    ctx.fillStyle = "rgba(0,0,0,0.88)";
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Main render loop
+// ─────────────────────────────────────────────────────────────────────────────
+function render(now) {
+  requestAnimationFrame(render);
+
+  // FPS
+  frameCount++;
+  if (now - lastFPSTime >= 1000) {
+    fps = frameCount;
+    frameCount = 0;
+    lastFPSTime = now;
+    document.getElementById("sb-fps").textContent = fps;
+    document.getElementById("sb-hand").textContent = hand.visible ? "YES" : "NO";
+  }
+
+  drawBackground();
+  spawnEffects();
+
+  // Update & draw fire
+  for (let i = fireParticles.length - 1; i >= 0; i--) {
+    fireParticles[i].update();
+    fireParticles[i].draw(ctx);
+    if (fireParticles[i].life <= 0 || fireParticles[i].size < 0.5) fireParticles.splice(i, 1);
+  }
+
+  // Update & draw magic
+  for (let i = magicParticles.length - 1; i >= 0; i--) {
+    magicParticles[i].update();
+    magicParticles[i].draw(ctx);
+    if (magicParticles[i].life <= 0) magicParticles.splice(i, 1);
+  }
+
+  // Lightning
+  for (let i = lightningBolts.length - 1; i >= 0; i--) {
+    lightningBolts[i].update();
+    lightningBolts[i].draw(ctx);
+    if (lightningBolts[i].life <= 0) lightningBolts.splice(i, 1);
+  }
+
+  // Sakura
+  for (let i = sakuraPetals.length - 1; i >= 0; i--) {
+    sakuraPetals[i].update();
+    sakuraPetals[i].draw(ctx);
+    if (sakuraPetals[i].life <= 0) sakuraPetals.splice(i, 1);
+  }
+
+  // Hand skeleton overlay
+  if (hand.visible && hand.lm.length >= 21) {
+    drawHandSkeleton(hand.lm);
+  }
+
+  // Cursor glow at fingertip
+  if (hand.visible) {
+    const glow = ctx.createRadialGradient(hand.ix, hand.iy, 0, hand.ix, hand.iy, 30);
+    if (currentEffect === "fireball") {
+      glow.addColorStop(0, "rgba(255,255,255,0.9)");
+      glow.addColorStop(0.3, "rgba(255,180,0,0.5)");
+      glow.addColorStop(1, "transparent");
+    } else if (currentEffect === "magic") {
+      glow.addColorStop(0, "rgba(220,180,255,0.9)");
+      glow.addColorStop(0.3, "rgba(130,0,255,0.4)");
+      glow.addColorStop(1, "transparent");
+    } else if (currentEffect === "lightning") {
+      glow.addColorStop(0, "rgba(200,220,255,0.9)");
+      glow.addColorStop(0.5, "rgba(80,120,255,0.4)");
+      glow.addColorStop(1, "transparent");
+    } else {
+      glow.addColorStop(0, "rgba(255,220,230,0.9)");
+      glow.addColorStop(0.4, "rgba(255,100,150,0.4)");
+      glow.addColorStop(1, "transparent");
+    }
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(hand.ix, hand.iy, 30, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // Trim old particles (cap for perf)
+  if (fireParticles.length > 800) fireParticles.splice(0, 100);
+  if (magicParticles.length > 600) magicParticles.splice(0, 80);
+  if (sakuraPetals.length > 500) sakuraPetals.splice(0, 60);
+
+  frameIdx++;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Effect switcher
+// ─────────────────────────────────────────────────────────────────────────────
+function switchEffect(name) {
+  currentEffect = name;
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.querySelector(`[data-effect="${name}"]`).classList.add("active");
+  document.getElementById("sb-effect").textContent = name.toUpperCase();
+  // Clear particles
+  fireParticles.length = 0;
+  magicParticles.length = 0;
+  lightningBolts.length = 0;
+  sakuraPetals.length = 0;
+}
+
+// Check URL params
+const params = new URLSearchParams(location.search);
+if (params.get("mode")) switchEffect(params.get("mode"));
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Boot
+// ─────────────────────────────────────────────────────────────────────────────
+requestAnimationFrame(render);
+initMediaPipe();
+</script>
+</body>
+</html>
